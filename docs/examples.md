@@ -40,7 +40,7 @@ final readonly class MoneyCaster implements CasterInterface
 
     public function cast(mixed $input): Money
     {
-        if ($input instanceof Money) {
+        if ($input instanceof Money && $input->currency === $this->currency) {
             return $input;
         }
 

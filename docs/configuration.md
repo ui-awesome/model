@@ -150,7 +150,7 @@ class. The first rule that a value breaks is the one that the field reports.
 
 - A `set` hook receives the value converted to the type of the property. When the hook accepts a union, such as
   `set(Money|string $value)`, it receives input of those types as it is, and the constraints check the value that the
-  property stores.
+  property stores, or that input when the property cannot be read.
 - A `get` hook gives the value for `toArray()`. A property without a `set` hook or storage is never read from input.
 - A virtual property with only a `set` hook is read from input, and does not appear in `toArray()`.
 - Input never sets a property with `private(set)` or `protected(set)`. `toArray()` never contains a private one.

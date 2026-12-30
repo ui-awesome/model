@@ -29,6 +29,7 @@ use uiawesome\model\tests\support\{
     Period,
     Plain,
     Priority,
+    Scaled,
     Scalars,
     Shelf,
     SignIn,
@@ -112,6 +113,15 @@ final class MapperTest extends TestCase
         );
 
         new Mapper()->map(Basket::class, $input);
+    }
+
+    public function testConstraintOfAHookReadsTheValueAfterEveryAssignment(): void
+    {
+        self::assertSame(
+            10,
+            new Mapper()->map(Scaled::class, ['amount' => '5', 'factor' => 2])->amount,
+            'Hook must read a property that is declared after its own.',
+        );
     }
 
     #[DataProviderExternal(MapperProvider::class, 'scalars')]

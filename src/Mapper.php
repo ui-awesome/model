@@ -148,7 +148,10 @@ final class Mapper
 
             foreach ($assignments as $path => [$target, $value]) {
                 $target->setValue($object, $value);
+            }
 
+            // A `get` hook can read another property, so every property has its value first.
+            foreach ($assignments as $path => [$target]) {
                 foreach ($stored[$path] ?? [] as $constraint) {
                     $constraint->check($target->getValue($object));
                 }

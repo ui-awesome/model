@@ -188,7 +188,8 @@ final class Form
      *
      * The form that it returns waits for input again: it has no object and no errors.
      *
-     * @param array|object $data Object to edit, or input indexed by key. Other fields keep their value.
+     * @param array|object $data Object to edit, or input indexed by key. Other properties of the class keep their value;
+     * a nested object or a list is replaced as a whole.
      *
      * @phpstan-param mixed[]|object $data
      *
