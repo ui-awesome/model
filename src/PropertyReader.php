@@ -158,7 +158,7 @@ final readonly class PropertyReader
         $parameters = $reflection->getConstructor()?->getParameters() ?? [];
 
         $value = count($parameters) === 1 && !$parameters[0]->isVariadic()
-            ? ScalarCaster::tryFrom((string) $parameters[0]->getType())
+            ? ScalarCaster::tryFrom(self::typeName($parameters[0]->getType()))
             : null;
 
         return self::attributes(CasterInterface::class, $reflection)[0] ?? match (true) {
@@ -241,12 +241,24 @@ final readonly class PropertyReader
      */
     private function typeCaster(ReflectionType|string|null $type, string $owner): CasterInterface
     {
-        $name = $type instanceof ReflectionNamedType ? $type->getName() : (string) ($type ?? 'mixed');
+        $name = self::typeName($type);
 
         $class = $name === 'self' ? $owner : $name;
 
         return ScalarCaster::tryFrom($name) ?? (class_exists($class) || interface_exists($class)
             ? $this->classCaster($class)
             : throw new LogicException(Message::TYPE_NOT_SUPPORTED->getMessage($name, $owner)));
+    }
+
+    /**
+     * Returns the name of a type without the mark of a type that accepts `null`.
+     *
+     * @param ReflectionType|string|null $type Type, its name, or `null` when the declaration has none.
+     */
+    private static function typeName(ReflectionType|string|null $type): string
+    {
+        return $type instanceof ReflectionNamedType
+            ? $type->getName()
+            : (string) ($type ?? 'mixed');
     }
 }

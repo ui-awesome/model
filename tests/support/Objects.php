@@ -26,6 +26,7 @@ final readonly class Objects
         public Countable|null $interface = null,
         public Legacy|null $legacy = null,
         public Money|null $money = null,
+        public Nickname|null $nickname = null,
         public self|null $parent = null,
         #[ListOf(Priority::class)]
         public array $priorities = [],

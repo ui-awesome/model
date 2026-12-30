@@ -40,6 +40,10 @@ final readonly class MoneyCaster implements CasterInterface
 
     public function cast(mixed $input): Money
     {
+        if ($input instanceof Money) {
+            return $input;
+        }
+
         if (!is_string($input) || preg_match('/^\d+(\.\d\d)?$/D', $input) !== 1) {
             throw new InvalidValueException('Enter an amount in {currency}.', ['currency' => $this->currency]);
         }

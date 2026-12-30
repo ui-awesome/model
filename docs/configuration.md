@@ -45,6 +45,10 @@ never lost. The key of a property that only the class can set, such as a compute
 An object of the declared class is always valid input. No conversion loses data. A union such as `int|string` has no
 conversion: declare one type, or use a caster.
 
+Every item of a list needs a value: an item that is `null` or an empty string is an error at its key. A format of
+`#[Date]` that ends with seconds also reads text without them, because a browser leaves out the seconds of a time on the
+minute.
+
 A class with parameters without a type counts as a class that input cannot create, because its constructor could not
 check what a request sends.
 
@@ -145,7 +149,8 @@ class. The first rule that a value breaks is the one that the field reports.
 ## Property hooks and visibility
 
 - A `set` hook receives the value converted to the type of the property. When the hook accepts a union, such as
-  `set(Money|string $value)`, it receives input of those types as it is.
+  `set(Money|string $value)`, it receives input of those types as it is, and the constraints check the value that the
+  property stores.
 - A `get` hook gives the value for `toArray()`. A property without a `set` hook or storage is never read from input.
 - A virtual property with only a `set` hook is read from input, and does not appear in `toArray()`.
 - Input never sets a property with `private(set)` or `protected(set)`. `toArray()` never contains a private one.
@@ -224,9 +229,16 @@ final readonly class YiiValidator implements ValidatorInterface
     {
         $model = DynamicModel::validateData($this->mapper->toArray($object), $this->rules[$object::class] ?? []);
 
+        // The rules name the input keys, and a violation the property.
+        $names = [];
+
+        foreach ($this->mapper->properties($object::class) as $name => $property) {
+            $names[$property->key] = $name;
+        }
+
         foreach ($model->getErrors() as $attribute => $messages) {
             foreach ($messages as $message) {
-                yield new Violation($attribute, $message);
+                yield new Violation($names[$attribute] ?? $attribute, $message);
             }
         }
     }

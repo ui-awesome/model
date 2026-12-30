@@ -31,6 +31,15 @@ final class ViolationTest extends TestCase
         );
     }
 
+    public function testNestedViolationKeepsItsPathBelowTheObjectAsAWhole(): void
+    {
+        self::assertEquals(
+            [new Violation('city', 'a')],
+            Violation::fromException('', new MappingException([new Violation('city', 'a')])),
+            'Path must have no separator.',
+        );
+    }
+
     public function testReplaceParametersInText(): void
     {
         self::assertSame(

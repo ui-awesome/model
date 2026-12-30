@@ -30,6 +30,7 @@ use uiawesome\model\tests\support\{
     Plain,
     Priority,
     Scalars,
+    Shelf,
     SignIn,
     Slug,
     Values,
@@ -597,6 +598,27 @@ final class MapperTest extends TestCase
         new Mapper()->toArray($object);
     }
 
+    public function testThrowMappingExceptionForEveryListItemWithoutValue(): void
+    {
+        $required = Reason::REQUIRED->value;
+
+        $this->expectException(MappingException::class);
+        $this->expectExceptionMessage(
+            "books.1: {$required}\nbooks.2: {$required}",
+        );
+
+        new Mapper()->map(
+            Shelf::class,
+            [
+                'books' => [
+                    'a',
+                    '',
+                    null,
+                ],
+            ],
+        );
+    }
+
     #[DataProviderExternal(MapperProvider::class, 'invalidObjects')]
     public function testThrowMappingExceptionForInvalidObject(
         string $property,
@@ -614,6 +636,28 @@ final class MapperTest extends TestCase
         $this->expectExceptionObject(self::rejection($property, $expected));
 
         new Mapper()->map(Scalars::class, [$property => $input]);
+    }
+
+    /**
+     * @param array<string, string> $input
+     */
+    #[TestWith([['quantity' => '101'], 'quantity: This value must be at most 100.'])]
+    #[TestWith([['pin' => '123'], 'pin: This value must have at least 4 characters.'])]
+    public function testThrowMappingExceptionWhenConstraintRejectsWhatAHookReceives(array $input, string $message): void
+    {
+        $this->expectException(MappingException::class);
+        $this->expectExceptionMessage(
+            $message,
+        );
+
+        new Mapper()->map(
+            Hooked::class,
+            [
+                'amount' => '1',
+                'title' => 'a',
+                ...$input,
+            ],
+        );
     }
 
     public function testThrowMappingExceptionWhenConstructorRejectsItsValues(): void

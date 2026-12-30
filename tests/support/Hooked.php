@@ -49,6 +49,17 @@ final class Hooked
     #[ListOf('string')]
     public array $labels = [];
 
+    /**
+     * Code that only its hook reads, as text or as a number.
+     */
+    #[Range(min: 4)]
+    public string $pin {
+        set(int|string $value) {
+            $this->hash = "hash of pin {$value}";
+        }
+    }
+
+    #[Range(max: 100)]
     public int $quantity = 5 {
         set(int|string $value) {
             if (is_string($value) && !ctype_digit($value)) {

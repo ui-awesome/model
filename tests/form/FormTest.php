@@ -15,6 +15,7 @@ use uiawesome\model\form\{Field, Form, FormFactory, InputType};
 use uiawesome\model\{Mapper, Reason};
 use uiawesome\model\tests\support\{
     Address,
+    Basket,
     Email,
     Hooked,
     Objects,
@@ -23,6 +24,7 @@ use uiawesome\model\tests\support\{
     PeriodValidator,
     SignIn,
     Values,
+    Vault,
 };
 
 use function strtoupper;
@@ -304,9 +306,40 @@ final class FormTest extends TestCase
         );
     }
 
+    public function testFillWaitsForInputAgain(): void
+    {
+        $forms = new FormFactory();
+
+        $invalid = $forms
+            ->create(Values::class)
+            ->submit(['Values' => ['optional' => 'a']])
+            ->fill(['optional' => 'b']);
+        $valid = $forms
+            ->create(Values::class)
+            ->submit(['Values' => ['required' => 'a']])
+            ->fill(['required' => 'b']);
+
+        self::assertSame(
+            [],
+            $invalid->errors(),
+            'Errors of the earlier input must not stay.',
+        );
+        self::assertFalse(
+            $valid->isValid(),
+            'Object of the earlier input must not stay.',
+        );
+        self::assertFalse(
+            $valid->field('required')->valid,
+            'Value must not look checked.',
+        );
+    }
+
     public function testFillWithObjectToEditIt(): void
     {
-        $period = new Period(new DateTimeImmutable('2026-01-01'), new DateTimeImmutable('2026-01-31'));
+        $period = new Period(
+            new DateTimeImmutable('2026-01-01'),
+            new DateTimeImmutable('2026-01-31'),
+        );
         $form = new FormFactory()
             ->create(Period::class)
             ->fill($period);
@@ -445,6 +478,22 @@ final class FormTest extends TestCase
         );
     }
 
+    public function testItemOfAListHasNoConstraintsOfTheList(): void
+    {
+        $form = new FormFactory()->create(Basket::class);
+
+        self::assertEquals(
+            [new Range(max: 3)],
+            $form->field('numbers')->constraints,
+            'List must keep its limit of items.',
+        );
+        self::assertSame(
+            [],
+            $form->field('numbers.0')->constraints,
+            'Limit of items must not limit one item.',
+        );
+    }
+
     public function testSensitiveInputIsNeverGivenBack(): void
     {
         $form = self::signIn(
@@ -467,6 +516,21 @@ final class FormTest extends TestCase
             'ada',
             $form->field('email')->value,
             'Other input must be shown again.',
+        );
+
+        $nested = new FormFactory()
+            ->create(Vault::class)
+            ->fill(['address' => ['city' => 'Lima']])
+            ->field('address.city');
+
+        self::assertNull(
+            $nested->value,
+            'Value below a secret object must not be in the markup.',
+        );
+        self::assertSame(
+            InputType::PASSWORD,
+            $nested->type,
+            'Control below a secret object must hide the text.',
         );
     }
 
@@ -616,13 +680,13 @@ final class FormTest extends TestCase
 
         self::assertSame(
             [
-                Reason::REQUIRED->value,
+                strtoupper(Reason::REQUIRED->value),
                 'MAIN 1',
                 'STREET',
                 '',
             ],
             [
-                ...$form->withError('', Reason::REQUIRED->value)->errors() === [] ? [] : [Reason::REQUIRED->value],
+                ...$form->withError('', Reason::REQUIRED->value)->errors()[''] ?? [],
                 $form->field('street')->placeholder,
                 $form->field('street')->label,
                 $form->field('street')->hint,

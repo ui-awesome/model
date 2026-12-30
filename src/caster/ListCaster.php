@@ -37,7 +37,7 @@ final readonly class ListCaster implements CasterInterface
      * @param mixed $input Array of items. Its keys only identify the items in the violations.
      *
      * @throws InvalidValueException if the input is not an array.
-     * @throws MappingException if an item is not valid.
+     * @throws MappingException if an item has no value or is not valid.
      *
      * @return array Converted items.
      *
@@ -56,6 +56,12 @@ final readonly class ListCaster implements CasterInterface
         $violations = [];
 
         foreach ($input as $key => $item) {
+            if ($item === null || $item === '') {
+                $violations[] = new Violation((string) $key, Reason::REQUIRED->value);
+
+                continue;
+            }
+
             try {
                 $items[] = $this->item->cast($item);
             } catch (Throwable $exception) {

@@ -37,6 +37,10 @@ final class DateProvider
             'd/m/Y',
             '2026-03-01',
         ];
+        yield 'seconds for a format without them' => [
+            'H:i',
+            '10:20:30',
+        ];
         yield 'relative date' => [
             '',
             'tomorrow',
@@ -75,6 +79,18 @@ final class DateProvider
             '2026-03-01T10:20:30Z',
             '2026-03-01T10:20:30.000000+00:00',
             '2026-03-01T10:20:30+00:00',
+        ];
+        yield 'date and time on the minute for a format with seconds' => [
+            'Y-m-d\TH:i:s',
+            '2026-03-01T10:20',
+            '2026-03-01T10:20:00.000000+00:00',
+            '2026-03-01T10:20:00',
+        ];
+        yield 'date and time with the seconds of its format' => [
+            'Y-m-d\TH:i:s',
+            '2026-03-01T10:20:30',
+            '2026-03-01T10:20:30.000000+00:00',
+            '2026-03-01T10:20:30',
         ];
         yield 'date and time with seconds' => [
             '',

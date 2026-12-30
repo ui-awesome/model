@@ -124,20 +124,26 @@ final class Form
     public function field(string $path): Field
     {
         $caster = new ObjectCaster($this->class, $this->mapper);
+        $constraints = [];
         $name = $this->name;
         $property = null;
+        $sensitive = false;
         $value = $this->input;
 
         foreach (explode('.', $path) as $key) {
             if ($caster instanceof ListCaster) {
                 $caster = $caster->item;
+                // The constraints of a list limit its items as a whole, not each one.
+                $constraints = [];
             } else {
                 $property = $caster instanceof ObjectCaster
                     ? $this->mapper->properties($caster->class)[$key] ?? null
                     : null;
                 $caster = $property->input
                     ?? throw new InvalidArgumentException(Message::FIELD_NOT_FOUND->getMessage($this->class, $path));
+                $constraints = $property->constraints;
                 $key = $property->key;
+                $sensitive = $sensitive || $property->sensitive;
             }
 
             $name = $name === '' ? $key : "{$name}[{$key}]";
@@ -165,13 +171,13 @@ final class Form
             label: $this->translate($property->label),
             hint: $this->translate($property->hint),
             placeholder: $this->translate($property->placeholder),
-            type: $property->sensitive ? InputType::PASSWORD : $type,
+            type: $sensitive ? InputType::PASSWORD : $type,
             required: $property->required,
             multiple: $multiple,
             options: $this->options($multiple ? $caster->item : $caster),
-            constraints: $property->constraints,
+            constraints: $constraints,
             step: self::step($caster),
-            value: $property->sensitive ? null : $value,
+            value: $sensitive ? null : $value,
             errors: $errors,
             valid: $this->submitted && $errors === [],
         );
@@ -179,6 +185,8 @@ final class Form
 
     /**
      * Returns the form with initial values, for example to edit an object.
+     *
+     * The form that it returns waits for input again: it has no object and no errors.
      *
      * @param array|object $data Object to edit, or input indexed by key. Other fields keep their value.
      *
@@ -190,6 +198,9 @@ final class Form
     {
         $form = clone $this;
         $form->input = (is_object($data) ? $this->mapper->toArray($data) : $data) + $this->input;
+        $form->object = null;
+        $form->submitted = false;
+        $form->violations = [];
 
         return $form;
     }

@@ -76,6 +76,9 @@ final class Mapper
 
         foreach ($this->properties($class) as $name => $property) {
             $given = array_key_exists($property->key, $input);
+
+            $stored = [];
+
             $value = $input[$property->key] ?? null;
 
             unset($input[$property->key]);
@@ -101,12 +104,19 @@ final class Mapper
 
                 $value = null;
             } else {
+                $raw = in_array(get_debug_type($value), $property->hookTypes, true);
+
+                // A hook that receives the input as it is converts it, so the constraints check the value that it stores.
+                [$constraints, $stored] = $raw && $property->output !== null
+                    ? [[], $property->constraints]
+                    : [$property->constraints, []];
+
                 try {
-                    if (!in_array(get_debug_type($value), $property->hookTypes, true)) {
+                    if (!$raw) {
                         $value = $property->input->cast($value);
                     }
 
-                    foreach ($property->constraints as $constraint) {
+                    foreach ($constraints as $constraint) {
                         $constraint->check($value);
                     }
                 } catch (Throwable $exception) {
@@ -119,7 +129,7 @@ final class Mapper
             if ($property->target === null) {
                 $arguments[$name] = $value;
             } else {
-                $assignments[$name] = [$property->target, $value];
+                $assignments[$name] = [$property->target, $value, $stored];
             }
         }
 
@@ -136,8 +146,12 @@ final class Mapper
         try {
             $object = new $class(...$arguments);
 
-            foreach ($assignments as $path => [$target, $value]) {
+            foreach ($assignments as $path => [$target, $value, $stored]) {
                 $target->setValue($object, $value);
+
+                foreach ($stored as $constraint) {
+                    $constraint->check($target->getValue($object));
+                }
             }
         } catch (Throwable $exception) {
             throw new MappingException(Violation::fromException($path, $exception));

@@ -104,6 +104,8 @@ final readonly class Violation implements Stringable
      */
     private function under(string $path): self
     {
-        return new self($this->path === '' ? $path : "{$path}.{$this->path}", $this->message, $this->parameters);
+        $separator = $path === '' || $this->path === '' ? '' : '.';
+
+        return new self("{$path}{$separator}{$this->path}", $this->message, $this->parameters);
     }
 }

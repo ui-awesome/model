@@ -18,5 +18,5 @@ final class Basket
     /**
      * @param list<int> $numbers
      */
-    public function __construct(#[ListOf('int')] public readonly array $numbers = [], #[Even] public readonly int $size = 2) {}
+    public function __construct(#[ListOf('int'), Range(max: 3)] public readonly array $numbers = [], #[Even] public readonly int $size = 2) {}
 }

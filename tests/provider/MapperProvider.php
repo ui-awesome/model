@@ -19,6 +19,7 @@ use uiawesome\model\tests\support\{
     Priority,
     Quantity,
     Secret,
+    Nickname,
     Shelf,
     Slug,
     Uuid,
@@ -387,6 +388,12 @@ final class MapperProvider
             'About',
             new Slug('About'),
             'about',
+        ];
+        yield 'value object of a nullable value' => [
+            'nickname',
+            'Ada',
+            new Nickname('Ada'),
+            'Ada',
         ];
         yield 'value object of a number' => [
             'quantity',

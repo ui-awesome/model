@@ -13,6 +13,8 @@ use uiawesome\model\exception\InvalidValueException;
 use uiawesome\model\Reason;
 
 use function is_string;
+use function str_ends_with;
+use function substr;
 
 /**
  * Reads and writes a date in one format.
@@ -37,7 +39,8 @@ final readonly class Date implements CasterInterface
     /**
      * Creates the caster.
      *
-     * @param string $format Format of the date, as in `DateTimeInterface::format()`; empty for ISO 8601.
+     * @param string $format Format of the date, as in `DateTimeInterface::format()`; empty for ISO 8601. A format that
+     * ends with seconds also reads text without them.
      */
     public function __construct(
         /**
@@ -61,7 +64,14 @@ final readonly class Date implements CasterInterface
         }
 
         if (is_string($input)) {
-            foreach ($this->format === '' ? self::ISO_8601 : [$this->format] as $format) {
+            $formats = match (true) {
+                $this->format === '' => self::ISO_8601,
+                // A browser leaves out the seconds of a time on the minute.
+                str_ends_with($this->format, ':s') => [$this->format, substr($this->format, 0, -2)],
+                default => [$this->format],
+            };
+
+            foreach ($formats as $format) {
                 $date = DateTimeImmutable::createFromFormat("!{$format}", $input);
 
                 // PHP moves a date that does not exist, such as February 30, to the next month with a warning.
