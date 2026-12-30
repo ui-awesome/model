@@ -76,7 +76,7 @@ across several releases, apply them in order, oldest first.
   | `#[DefaultValue]`                             | The default of the parameter                                 |
   | `#[Cast]`, `CastValueInterface`               | An attribute that implements `CasterInterface`               |
   | `#[Timestamp]`                                | `DateTimeImmutable $createdAt = new DateTimeImmutable()`     |
-  | `#[DoNotCollect]`                             | A `private` property                                         |
+  | `#[DoNotCollect]`                             | A `private` property that the constructor does not take      |
 
 - **Uses `ui-awesome/form-model`.** Create a `Form` with `uiawesome\model\form\FormFactory`, and replace its API:
 
