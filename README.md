@@ -24,8 +24,8 @@
 </p>
 
 <p align="center">
-    <strong>Typed model mapping for modern PHP applications</strong><br>
-    <em>Nested properties, explicit input mapping, runtime defaults, custom casting, and selective key serialization</em>
+    <strong>Typed objects and value objects from input data, and the forms that edit them</strong><br>
+    <em>Plain classes, value objects, enums, dates, nested lists, and an error for each field</em>
 </p>
 
 ## Features
@@ -38,212 +38,150 @@
 ## Installation
 
 ```bash
-composer require ui-awesome/model:^0.2
+composer require ui-awesome/model:^0.3
 ```
+
+The package requires PHP `8.4` or later.
 
 ## Quick start
 
-```php
-<?php
-
-declare(strict_types=1);
-
-namespace App\Model;
-
-use UIAwesome\Model\Attribute\{Cast, DefaultValue, MapFrom, NoSnakeCase, Timestamp, Trim};
-use UIAwesome\Model\BaseModel;
-
-final class User extends BaseModel
-{
-    #[NoSnakeCase]
-    public string $apiVersion = 'v1';
-
-    #[DefaultValue('Guest')]
-    public string $displayName = '';
-
-    #[MapFrom('user-email-address')]
-    public string $email = '';
-
-    #[Trim]
-    public string $name = '';
-
-    #[Cast('array')]
-    public array $tags = [];
-
-    #[Timestamp]
-    private int $updatedAt = 0;
-}
-
-$model = new User();
-
-$model->load(
-    [
-        'User' => [
-            'apiVersion' => 'v2',
-            'displayName' => '',
-            'name' => '  Ada Lovelace  ',
-            'tags' => 'php, yii2, model',
-            'user-email-address' => 'ada@example.com',
-        ],
-    ],
-);
-
-$types = $model->getTypes();
-/*
-[
-    'apiVersion' => 'string',
-    'displayName' => 'string',
-    'name' => 'string',
-    'email' => 'string',
-    'tags' => 'array',
-    'updatedAt' => 'timestamp',
-]
-*/
-$payload = $model->toArray(snakeCase: true, exceptProperties: ['updatedAt']);
-/*
-[
-    'apiVersion' => 'v2',
-    'display_name' => 'Guest',
-    'name' => 'Ada Lovelace',
-    'email' => 'ada@example.com',
-    'tags' => ['php', 'yii2', 'model'],
-]
-*/
-```
-
-## Explicit payload mapping with `MapFrom`
-
-Use `#[MapFrom('external-key')]` when incoming payload keys do not follow snake_case or camelCase naming.
+Write the class that your code wants to receive. Its constructor says what the input must have, and a value object
+checks its own rule. The form gives you either that object or an error for each field.
 
 ```php
 <?php
 
 declare(strict_types=1);
 
-namespace App\Model;
+namespace App;
 
-use UIAwesome\Model\Attribute\MapFrom;
-use UIAwesome\Model\BaseModel;
+use InvalidArgumentException;
+use SensitiveParameter;
+use uiawesome\model\attribute\Label;
+use uiawesome\model\form\FormFactory;
 
-final class JsonLdPayload extends BaseModel
+final readonly class Email
 {
-    #[MapFrom('@context')]
-    public string $context = '';
+    public function __construct(public string $value)
+    {
+        if (filter_var($value, FILTER_VALIDATE_EMAIL) === false) {
+            throw new InvalidArgumentException('Enter a valid email address.');
+        }
+    }
 }
 
-$payload = new JsonLdPayload();
+final readonly class SignIn
+{
+    public function __construct(
+        #[Label('Email address', placeholder: 'name@example.com')]
+        public Email $email,
+        #[SensitiveParameter]
+        public string $password,
+        public bool $remember = false,
+    ) {}
+}
 
-$payload->setValues(['@context' => 'https://schema.org']);
+$form = new FormFactory()->create(SignIn::class);
+
+// The person forgot the password and the domain of the address.
+$rejected = $form->submit(['SignIn' => ['email' => 'ada', 'password' => '']]);
+
+foreach ($rejected->errors() as $field => $errors) {
+    echo "{$field}: {$errors[0]}\n";
+    // email: Enter a valid email address.
+    // password: This value is required.
+}
+
+$email = $rejected->field('email');
+
+echo "<label>{$email->label}</label> <input name=\"{$email->name}\" value=\"{$email->value}\">\n";
+// <label>Email address</label> <input name="SignIn[email]" value="ada">
+
+$accepted = $form->submit(['SignIn' => ['email' => 'ada@example.com', 'password' => 's3cret']]);
+
+if ($accepted->isValid()) {
+    echo $accepted->data()->email->value;
+    // ada@example.com
+}
 ```
 
-## Automatic input trimming with `Trim`
+The markup above shows where each value goes. Encode the values, or render the field with a package that does.
 
-Use `#[Trim]` to normalize leading and trailing spaces for string values during assignment.
+## Map input without a form
+
+`Mapper` does the same for an API request, a queue message or a database row, and gives the input back.
 
 ```php
 <?php
 
 declare(strict_types=1);
 
-namespace App\Model;
+namespace App;
 
-use UIAwesome\Model\Attribute\Trim;
-use UIAwesome\Model\BaseModel;
+use DateTimeImmutable;
+use uiawesome\model\attribute\{Date, ListOf};
+use uiawesome\model\exception\MappingException;
+use uiawesome\model\Mapper;
 
-final class Profile extends BaseModel
+enum Status: string
 {
-    #[Trim]
-    public string $displayName = '';
+    case DRAFT = 'draft';
+    case PUBLISHED = 'published';
 }
 
-$profile = new Profile();
-
-$profile->setValues(['display_name' => '  Ada Lovelace  ']);
-```
-
-## Forced custom casting with `Cast`
-
-Use `#[Cast('array')]` to transform transport formats such as comma-separated strings.
-
-```php
-<?php
-
-declare(strict_types=1);
-
-namespace App\Model;
-
-use UIAwesome\Model\Attribute\Cast;
-use UIAwesome\Model\BaseModel;
-
-final class SearchFilter extends BaseModel
+final readonly class Post
 {
-    #[Cast('array')]
-    public array $tags = [];
+    /**
+     * @param list<string> $tags
+     */
+    public function __construct(
+        public string $title,
+        #[Date('Y-m-d')]
+        public DateTimeImmutable $day,
+        public Status $status = Status::DRAFT,
+        #[ListOf('string')]
+        public array $tags = [],
+    ) {}
 }
 
-$filter = new SearchFilter();
+$mapper = new Mapper();
+$post = $mapper->map(Post::class, ['title' => 'Hello', 'day' => '2026-12-31', 'status' => 'published']);
 
-$filter->setValue('tags', 'php, yii2, model');
-```
+echo $post->status->name;
+// PUBLISHED
 
-## Runtime fallback with `DefaultValue`
+echo json_encode($mapper->toArray($post));
+// {"title":"Hello","day":"2026-12-31","status":"published","tags":[]}
 
-Use `#[DefaultValue(...)]` to apply a fallback when input values are `null` or `''`.
-
-```php
-<?php
-
-declare(strict_types=1);
-
-namespace App\Model;
-
-use UIAwesome\Model\Attribute\DefaultValue;
-use UIAwesome\Model\BaseModel;
-
-final class Profile extends BaseModel
-{
-    #[DefaultValue('Guest')]
-    public string $displayName = '';
+try {
+    $mapper->map(Post::class, ['title' => 'Hello', 'day' => '2026-02-30', 'author' => 'Ada']);
+} catch (MappingException $exception) {
+    echo $exception->getMessage();
+    // day: This value must be a valid date.
+    // author: This field is not expected.
 }
-
-$profile = new Profile();
-
-$profile->setValue('displayName', '');
-// 'Guest'
 ```
 
-## Preserve selected output keys with `NoSnakeCase`
+## Benchmark
 
-Use `#[NoSnakeCase]` to keep specific property names unchanged when serializing with `snakeCase: true`.
+[![Tally](https://img.shields.io/github/actions/workflow/status/ui-awesome/model/benchmark.yml?style=for-the-badge&label=Tally&logo=github)](https://github.com/ui-awesome/model/actions/workflows/benchmark.yml)
+[![PHPBench](https://img.shields.io/github/actions/workflow/status/ui-awesome/model/benchmark.yml?style=for-the-badge&label=PHPBench&logo=github)](https://github.com/ui-awesome/model/actions/workflows/benchmark.yml)
 
-```php
-<?php
+Version `0.3.0`, measured alone. It ran on one Ryzen 5 5600X with PHP `8.6.0`, OPcache enabled and JIT disabled. Time is
+the PHPBench mode of ten iterations; instructions are counted by Tally under Valgrind and do not depend on the load of
+the machine.
 
-declare(strict_types=1);
+| Workload                                          | Time (µs) | Instructions |   Memory |
+| ------------------------------------------------- | --------: | -----------: | -------: |
+| 20 orders with 4 lines, mapped and converted back |     228.8 |      2.069 M |  6.7 KiB |
+| First order of a new mapper                       |      51.0 |      367.9 K |  9.8 KiB |
+| Order rejected with 6 errors                      |      24.4 |      256.0 K | 32.4 KiB |
+| Form with 4 lines, 19 fields read                 |      36.1 |      354.9 K |  1.1 KiB |
 
-namespace App\Model;
-
-use UIAwesome\Model\Attribute\NoSnakeCase;
-use UIAwesome\Model\BaseModel;
-
-final class ApiPayload extends BaseModel
-{
-    #[NoSnakeCase]
-    public string $apiVersion = 'v1';
-
-    public string $publicEmailPersonal = 'admin@example.com';
-}
-
-$payload = new ApiPayload();
-
-$data = $payload->toArray(snakeCase: true);
-/*
-[
-    'apiVersion' => 'v1',
-    'public_email_personal' => 'admin@example.com',
-]
-*/
-```
+Each row is one batch, and the time is for the whole batch. There is no comparison with `0.2.3`, because `0.3.0`
+replaces its model classes with a mapper and the old version cannot run these cases. See the
+[methodology and results](https://github.com/ui-awesome/model/blob/main/docs/benchmark.md) for what the cases do and
+what the numbers do not show.
 
 ## Documentation
 
@@ -253,7 +191,11 @@ For detailed configuration options and advanced usage.
 - ⚙️ [Configuration reference](https://github.com/ui-awesome/model/blob/main/docs/configuration.md)
 - 💡 [Usage examples](https://github.com/ui-awesome/model/blob/main/docs/examples.md)
 - 🧪 [Testing guide](https://github.com/ui-awesome/model/blob/main/docs/testing.md)
+- 📊 [Benchmark](https://github.com/ui-awesome/model/blob/main/docs/benchmark.md)
 - 🔄 [Upgrade guide](UPGRADE.md)
+
+The guides and the [API reference](https://yii2-framework.github.io/docs/extensions/model/reference/) generated from the
+PHPDoc in `src/` are published at <https://yii2-framework.github.io/docs/extensions/model/>.
 
 ## AI assistance
 
@@ -262,16 +204,15 @@ of a page by appending `index.md` to its URL. The
 [AI agents guide](https://github.com/yii2-framework/docs/blob/main/src/content/docs/project/ai-agents.md) covers skill
 installation, client setup and verification.
 
-- 🤖 [`ui-awesome-model` skill](https://github.com/ui-awesome/model/blob/main/docs/agents.md):
-  typed input mapping, property attributes, nested values with dot
-  notation and model serialization.
+- 🤖 [`ui-awesome-model` skill](https://github.com/ui-awesome/model/blob/main/docs/agents.md): typed objects and value
+  objects from input, casters, constraints, forms and field errors.
 
 See the [repository guides](#documentation), the [skill source](skills/ui-awesome-model/SKILL.md), the source PHPDoc and
-the [changelog](CHANGELOG.md). This package is framework-independent; it is not a database model or a validation layer.
+the [changelog](CHANGELOG.md). This package does not depend on a framework, and it is not a database model.
 
 ## Package information
 
-[![PHP](https://img.shields.io/badge/%3E%3D8.3-777BB4.svg?style=for-the-badge&logo=php&logoColor=white)](https://www.php.net/releases/8.3/en.php)
+[![PHP](https://img.shields.io/badge/%3E%3D8.4-777BB4.svg?style=for-the-badge&logo=php&logoColor=white)](https://www.php.net/releases/8.4/en.php)
 [![Latest Stable Version](https://img.shields.io/packagist/v/ui-awesome/model.svg?style=for-the-badge&logo=packagist&logoColor=white&label=Stable)](https://packagist.org/packages/ui-awesome/model)
 [![Total Downloads](https://img.shields.io/packagist/dt/ui-awesome/model.svg?style=for-the-badge&logo=composer&logoColor=white&label=Downloads)](https://packagist.org/packages/ui-awesome/model)
 

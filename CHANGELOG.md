@@ -5,12 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## 0.2.4 Under development
+## 0.3.0 Under development
 
 - chore: update `.gitattributes` and `.gitignore` for improved file handling and exclusions.
 - chore: remove obsolete `.coderabbit.yaml` configuration file.
 - chore: standardize comments in configuration files and update dependency ignore rules.
 - chore: add ignore rule for phpunit major version updates in `dependabot.yml` configuration.
+- feat!: require PHP `8.4` and replace BaseModel with Mapper/forms and field errors.
 
 ## 0.2.3 November 15, 2026
 

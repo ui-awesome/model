@@ -2,7 +2,7 @@
 
 ## System requirements
 
-- [`PHP`](https://www.php.net/downloads) 8.3 or higher.
+- [`PHP`](https://www.php.net/downloads) 8.4 or higher.
 - [`Composer`](https://getcomposer.org/download/) for dependency management.
 
 ## Installation
@@ -12,7 +12,7 @@
 Install the package.
 
 ```bash
-composer require ui-awesome/model:^0.2
+composer require ui-awesome/model:^0.3
 ```
 
 ### Method 2: Manual installation
@@ -22,7 +22,7 @@ Add to your `composer.json`.
 ```json
 {
   "require": {
-    "ui-awesome/model": "^0.2"
+    "ui-awesome/model": "^0.3"
   }
 }
 ```
