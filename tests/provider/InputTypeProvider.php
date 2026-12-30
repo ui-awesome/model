@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace uiawesome\model\tests\provider;
 
-use uiawesome\model\form\{InputType};
+use uiawesome\model\form\InputType;
 
 /**
  * Data provider for {@see \uiawesome\model\tests\form\InputTypeTest} test cases.
