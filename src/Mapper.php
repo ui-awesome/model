@@ -72,12 +72,11 @@ final class Mapper
     {
         $arguments = [];
         $assignments = [];
+        $stored = [];
         $violations = [];
 
         foreach ($this->properties($class) as $name => $property) {
             $given = array_key_exists($property->key, $input);
-
-            $stored = [];
 
             $value = $input[$property->key] ?? null;
 
@@ -104,20 +103,21 @@ final class Mapper
 
                 $value = null;
             } else {
-                $raw = in_array(get_debug_type($value), $property->hookTypes, true);
-
-                // A hook that receives the input as it is converts it, so the constraints check the value that it stores.
-                [$constraints, $stored] = $raw && $property->output !== null
-                    ? [[], $property->constraints]
-                    : [$property->constraints, []];
-
                 try {
+                    $raw = in_array(get_debug_type($value), $property->hookTypes, true);
+
                     if (!$raw) {
                         $value = $property->input->cast($value);
                     }
 
-                    foreach ($constraints as $constraint) {
-                        $constraint->check($value);
+                    if ($raw && $property->output !== null) {
+                        // A hook that receives the input as it is converts it, so the constraints check the value that
+                        // it stores.
+                        $stored[$name] = $property->constraints;
+                    } else {
+                        foreach ($property->constraints as $constraint) {
+                            $constraint->check($value);
+                        }
                     }
                 } catch (Throwable $exception) {
                     array_push($violations, ...Violation::fromException($name, $exception));
@@ -129,7 +129,7 @@ final class Mapper
             if ($property->target === null) {
                 $arguments[$name] = $value;
             } else {
-                $assignments[$name] = [$property->target, $value, $stored];
+                $assignments[$name] = [$property->target, $value];
             }
         }
 
@@ -146,10 +146,10 @@ final class Mapper
         try {
             $object = new $class(...$arguments);
 
-            foreach ($assignments as $path => [$target, $value, $stored]) {
+            foreach ($assignments as $path => [$target, $value]) {
                 $target->setValue($object, $value);
 
-                foreach ($stored as $constraint) {
+                foreach ($stored[$path] ?? [] as $constraint) {
                     $constraint->check($target->getValue($object));
                 }
             }
