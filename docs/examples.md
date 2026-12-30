@@ -1,258 +1,259 @@
 # Usage examples
 
-This document provides practical examples for declared models, nested models, and dynamic properties.
+Each example is complete: copy it to a file that loads the Composer autoloader.
 
-## Basic model
+## Order with every kind of value
+
+A nested address, an enum, a list of items, a date, an amount with its own format, an optional value, a renamed key and
+a computed property.
 
 ```php
 <?php
 
 declare(strict_types=1);
 
-namespace App\Model;
+namespace App;
 
-use UIAwesome\Model\Attribute\{DefaultValue, MapFrom, NoSnakeCase, Trim};
-use UIAwesome\Model\BaseModel;
+use Attribute;
+use DateTimeImmutable;
+use uiawesome\model\attribute\{Date, Key, Label, ListOf, Range};
+use uiawesome\model\{CasterInterface, Mapper};
+use uiawesome\model\exception\{InvalidValueException, MappingException};
+use uiawesome\model\form\FormFactory;
 
-final class User extends BaseModel
+enum Payment: string
 {
-    #[NoSnakeCase]
-    public string $apiVersion = 'v1';
-
-    #[DefaultValue('Guest')]
-    public string $displayName = '';
-
-    #[Trim]
-    public string $name = '';
-
-    #[MapFrom('user-age')]
-    public int $age = 0;
+    case CARD = 'card';
+    #[Label('Bank transfer (two days)')]
+    case TRANSFER = 'transfer';
 }
 
-$model = new User();
-
-$model->load(['User' => ['name' => 'Jane', 'user-age' => 20]]);
-echo $model->getValue('name');
-// "Jane"
-echo $model->getValue('age');
-// 20
-```
-
-## Preserve selected key casing in serialized output
-
-```php
-<?php
-
-declare(strict_types=1);
-
-namespace App\Model;
-
-use UIAwesome\Model\Attribute\NoSnakeCase;
-use UIAwesome\Model\BaseModel;
-
-final class ApiPayload extends BaseModel
+final readonly class Money
 {
-    #[NoSnakeCase]
-    public string $apiVersion = 'v2';
-
-    public string $publicEmailPersonal = 'admin@example.com';
+    public function __construct(public int $cents, public string $currency) {}
 }
 
-$model = new ApiPayload();
-
-$data = $model->toArray(snakeCase: true);
-// ['apiVersion' => 'v2', 'public_email_personal' => 'admin@example.com']
-```
-
-## Explicit payload-key mapping
-
-```php
-<?php
-
-declare(strict_types=1);
-
-namespace App\Model;
-
-use UIAwesome\Model\Attribute\MapFrom;
-use UIAwesome\Model\BaseModel;
-
-final class JsonLdContext extends BaseModel
+#[Attribute(Attribute::TARGET_PARAMETER | Attribute::TARGET_PROPERTY)]
+final readonly class MoneyCaster implements CasterInterface
 {
-    #[MapFrom('@context')]
-    public string $context = '';
+    public function __construct(private string $currency) {}
+
+    public function cast(mixed $input): Money
+    {
+        if ($input instanceof Money && $input->currency === $this->currency) {
+            return $input;
+        }
+
+        if (!is_string($input) || preg_match('/^\d+(\.\d\d)?$/D', $input) !== 1) {
+            throw new InvalidValueException('Enter an amount in {currency}.', ['currency' => $this->currency]);
+        }
+
+        return new Money((int) round((float) $input * 100), $this->currency);
+    }
+
+    public function uncast(mixed $value): string
+    {
+        return number_format($value->cents / 100, 2, '.', '');
+    }
 }
 
-$model = new JsonLdContext();
-
-$model->setValues(['@context' => 'https://schema.org']);
-echo $model->getValue('context');
-// "https://schema.org"
-```
-
-## Nested model access
-
-```php
-<?php
-
-declare(strict_types=1);
-
-namespace App\Model;
-
-use UIAwesome\Model\BaseModel;
-
-final class Address extends BaseModel
+final readonly class Address
 {
-    public string $city = '';
-    public string $street = '';
+    public function __construct(public string $street, public string $city, public string $country = 'PE') {}
 }
 
-final class Profile extends BaseModel
+final readonly class Item
 {
-    public function __construct(public readonly Address $address) {}
+    public function __construct(public string $sku, #[Range(min: 1, max: 99)] public int $quantity = 1) {}
 }
 
-$profile = new Profile(new Address());
+final class Order
+{
+    public int $units {
+        get => array_sum(array_column($this->items, 'quantity'));
+    }
 
-$profile->setValue('address.city', 'Madrid');
-echo $profile->getValue('address.city');
-// "Madrid"
+    public string $note = '' {
+        set => trim($value);
+    }
+
+    /**
+     * @param list<Item> $items
+     */
+    public function __construct(
+        public readonly Address $address,
+        public readonly Payment $payment,
+        #[ListOf(Item::class)]
+        public readonly array $items,
+        #[Date('Y-m-d')]
+        public readonly DateTimeImmutable $delivery,
+        #[MoneyCaster('EUR')]
+        public readonly Money $tip,
+        #[Key('vat-number')]
+        public readonly string|null $vatNumber = null,
+    ) {}
+}
+
+$input = [
+    'address' => ['street' => 'Main 1', 'city' => 'Lima'],
+    'payment' => 'transfer',
+    'items' => [['sku' => 'A-1', 'quantity' => '2'], ['sku' => 'B-2']],
+    'delivery' => '2026-12-31',
+    'tip' => '2.50',
+    'vat-number' => '',
+    'note' => ' Ring twice ',
+];
+
+$mapper = new Mapper();
+$order = $mapper->map(Order::class, $input);
+
+echo "{$order->payment->name}, {$order->units} units, tip of {$order->tip->cents} cents, note '{$order->note}'\n";
+// TRANSFER, 3 units, tip of 250 cents, note 'Ring twice'
+
+echo json_encode($mapper->toArray($order)), "\n";
+// {"address":{"street":"Main 1","city":"Lima","country":"PE"},"payment":"transfer","items":[{"sku":"A-1","quantity":2},{"sku":"B-2","quantity":1}],"delivery":"2026-12-31","tip":"2.50","vat-number":null,"units":3,"note":"Ring twice"}
+
+try {
+    $mapper->map(
+        Order::class,
+        [
+            'address' => ['street' => 'Main 1'],
+            'payment' => 'cash',
+            'items' => [['sku' => 'A-1'], ['sku' => '', 'quantity' => '0']],
+            'delivery' => '2026-02-30',
+            'tip' => 'some',
+            'discount' => '100',
+        ],
+    );
+} catch (MappingException $exception) {
+    echo $exception->getMessage(), "\n";
+    // address.city: This value is required.
+    // payment: This value is not one of the options.
+    // items.1.sku: This value is required.
+    // items.1.quantity: This value must be at least 1.
+    // delivery: This value must be a valid date.
+    // tip: Enter an amount in EUR.
+    // discount: This field is not expected.
+}
+
+$form = new FormFactory($mapper)->create(Order::class)->submit(['Order' => ['payment' => 'cash'] + $input]);
+$field = $form->field('payment');
+
+echo json_encode([$field->name, $field->type, $field->options, $field->value, $field->errors]), "\n";
+// ["Order[payment]","select",{"card":"Card","transfer":"Bank transfer (two days)"},"cash",["This value is not one of the options."]]
+
+echo $form->field('items.1.sku')->name;
+// Order[items][1][sku]
 ```
 
-## Dynamic properties
+## Edit an object
+
+`fill()` shows the current values, and `submit()` creates another object from the whole form.
 
 ```php
 <?php
 
 declare(strict_types=1);
 
-namespace App\Model;
-
-use UIAwesome\Model\BaseModel;
-
-final class DynamicModel extends BaseModel {}
-
-$model = new DynamicModel();
-
-$model->add('name', 'string');
-$model->add('age', 'int');
-$model->add('createdAt', 'timestamp');
-
-$model->load(
-    [
-        'name' => 'John Doe',
-        'age' => 30,
-    ],
-    'DynamicModel',
-);
-echo $model->getValue('name');
-// "John Doe"
-echo $model->getValue('createdAt');
-// current timestamp
-```
-
-## Serialization
-
-```php
-$array = $model->toArray(snakeCase: true, exceptProperties: ['createdAt']);
-```
-
-## DateTime casting
-
-```php
-<?php
-
-declare(strict_types=1);
-
-namespace App\Model;
+namespace App;
 
 use DateTimeImmutable;
-use UIAwesome\Model\BaseModel;
+use uiawesome\model\attribute\Date;
+use uiawesome\model\form\FormFactory;
 
-final class Post extends BaseModel
+final readonly class Profile
 {
-    public DateTimeImmutable $publishedAt;
+    public function __construct(
+        public string $name,
+        #[Date('Y-m-d')]
+        public DateTimeImmutable|null $birthday = null,
+    ) {}
 }
 
-$model = new Post();
+$profile = new Profile('Ada', new DateTimeImmutable('1815-12-10'));
+$form = new FormFactory()->create(Profile::class)->fill($profile);
 
-$model->setValue('publishedAt', '2026-03-01T10:00:00+00:00');
-echo $model->getValue('publishedAt')->format(DATE_ATOM);
-// "2026-03-01T10:00:00+00:00"
+echo $form->field('birthday')->type->value, ' ', $form->field('birthday')->value, "\n";
+// date 1815-12-10
+
+$form = $form->submit(['Profile' => ['name' => 'Ada Lovelace', 'birthday' => '']]);
+
+echo json_encode($form->data());
+// {"name":"Ada Lovelace","birthday":null}
 ```
 
-## Trim normalization
+## Report an error that only a service can find
 
 ```php
 <?php
 
 declare(strict_types=1);
 
-namespace App\Model;
+namespace App;
 
-use UIAwesome\Model\Attribute\Trim;
-use UIAwesome\Model\BaseModel;
+use uiawesome\model\form\FormFactory;
 
-final class Profile extends BaseModel
+final readonly class SignIn
 {
-    #[Trim]
-    public string $displayName = '';
+    public function __construct(public string $email, public string $password) {}
 }
 
-$model = new Profile();
+$form = new FormFactory()
+    ->create(SignIn::class)
+    ->submit(['SignIn' => ['email' => 'ada@example.com', 'password' => 'wrong']]);
 
-$model->setValue('displayName', '  Ada  ');
-echo $model->getValue('displayName');
-// "Ada"
+if ($form->isValid() && $form->data()->password !== 's3cret') {
+    $form = $form->withError('', 'Wrong email or password. {attempts} attempts left.', ['attempts' => 2]);
+}
+
+echo json_encode($form->errors());
+// {"":["Wrong email or password. 2 attempts left."]}
 ```
 
-## Forced casting with `Cast`
+## Compare two values
+
+The constructor of the class is the place for a rule about several values.
 
 ```php
 <?php
 
 declare(strict_types=1);
 
-namespace App\Model;
+namespace App;
 
-use UIAwesome\Model\Attribute\Cast;
-use UIAwesome\Model\BaseModel;
+use DateTimeImmutable;
+use uiawesome\model\attribute\Date;
+use uiawesome\model\exception\{InvalidValueException, MappingException};
+use uiawesome\model\Mapper;
 
-final class SearchFilter extends BaseModel
+final readonly class Period
 {
-    #[Cast('array')]
-    public array $tags = [];
+    public function __construct(
+        #[Date('Y-m-d')]
+        public DateTimeImmutable $start,
+        #[Date('Y-m-d')]
+        public DateTimeImmutable $end,
+    ) {
+        if ($end < $start) {
+            throw new InvalidValueException('The period must end after it starts.');
+        }
+    }
 }
 
-$model = new SearchFilter();
-
-$model->setValue('tags', 'php, yii2, model');
-print_r($model->getValue('tags'));
-// Array ( [0] => php [1] => yii2 [2] => model )
-```
-
-## Runtime defaults with `DefaultValue`
-
-```php
-<?php
-
-declare(strict_types=1);
-
-namespace App\Model;
-
-use UIAwesome\Model\Attribute\DefaultValue;
-use UIAwesome\Model\BaseModel;
-
-final class Profile extends BaseModel
+final readonly class Search
 {
-    #[DefaultValue('Guest')]
-    public string $displayName = '';
+    public function __construct(public string $text, public Period $period) {}
 }
 
-$model = new Profile();
-
-$model->setValue('displayName', '');
-echo $model->getValue('displayName');
-// "Guest"
+try {
+    new Mapper()->map(
+        Search::class,
+        ['text' => 'php', 'period' => ['start' => '2026-12-31', 'end' => '2026-01-01']],
+    );
+} catch (MappingException $exception) {
+    echo $exception->getMessage();
+    // period: The period must end after it starts.
+}
 ```
 
 ## Next steps

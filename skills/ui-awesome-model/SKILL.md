@@ -1,57 +1,60 @@
 ---
 name: ui-awesome-model
-description: Use when mapping input data to typed PHP models, reading or writing nested values with dot notation, or serializing models with ui-awesome/model. Not for database models, validation, form rendering or Yii ActiveRecord.
+description: Use when turning request, API or database input into typed PHP objects and value objects, or when building forms with labels, initial values and an error for each field, with ui-awesome/model. Not for database models, Yii ActiveRecord, HTML rendering or a framework validator.
 license: BSD-3-Clause
 ---
 
-# Work with typed model mapping and nested values
+# Create typed objects from input, and forms with field errors
 
 ## Resolve the actual package
 
-Inspect the installed package path, reference and PHP constraint before choosing an API. This checkout currently requires
-PHP ^8.3. Compare Composer installed metadata, the lockfile and actual source; modified/path repositories
-may differ from a published revision. A skill installation does not install runtime dependencies.
+Inspect the installed package path, reference and PHP constraint before choosing an API. This checkout requires PHP
+^8.4. Releases before `0.3` have another API (`BaseModel`), and forms were in `ui-awesome/form-model`: check
+`composer show ui-awesome/model` first. Start with `src/Mapper.php` and `src/form/Form.php`. Guides may be excluded from
+Composer archives, so use the installed source and its PHPDoc.
 
-Start with `src/BaseModel.php` and only the related source, tests and guide needed for the task. Guides may be excluded from
-Composer archives: use the installed source or matching-revision repository documentation, not an assumed latest API.
-Do not use this package as a substitute for unrelated Yii widgets, database models or frontend asset management.
+## Choose the entry point
 
-## Package-specific workflow
+- `Mapper::map($class, $input)` creates an object or throws a `MappingException` with every violation.
+  `Mapper::toArray($object)` gives the input back.
+- `FormFactory::create($class)` creates a `Form`. `submit($request)`, `fill($object)` and `withError()` return another
+  form; `isValid()`, `data()`, `errors()` and `field($path)` read it.
+- `Field` is a plain object. Create it directly when an application has other form models.
 
-- Use `BaseModel` and the actual `ModelInterface` for mapping data; this package is not a database model or validation framework.
+## Declare the class
 
-- Inspect `load()` and its model-name scope before passing request data rather than assuming Yii semantics.
-
-- Attributes such as `MapFrom`, `Trim`, `Cast`, `DefaultValue`, `Timestamp`, `NoSnakeCase` and `DoNotCollect` change collection/mapping behavior. Read `TypeCollector` for the selected attribute and property type.
-
-- Test nested paths with present null values, absent properties and cloned models. Do not infer deep isolation from the PHP clone operation alone; verify mutation of the actual nested state.
+- Write a plain class, preferably `final readonly` with promoted parameters. Do not add a base class, an interface or
+  methods for labels and rules.
+- Put the rule of one value in a value object whose constructor throws `InvalidArgumentException`, `DomainException` or
+  `InvalidValueException`. Put a rule about several values in the constructor of the class.
+- Attributes are in `uiawesome\model\attribute`: `Key`, `Trim`, `Date`, `ListOf`, `Factory`, `Range` and `Label`.
+- For another input format, implement `CasterInterface` as an attribute, or register it by class in `Mapper`.
+- Connect a validator with `ValidatorInterface` and a translator with the closure of `FormFactory`. Do not add a
+  dependency on a framework to the classes.
 
 ## Preserve package contracts
 
-These behaviors are intended or tested. Do not "fix" them while working on something else.
+These behaviors are intended and tested. Do not "fix" them while working on something else.
 
-- `load()` uses `$data[$scope]` only when that key holds an array; otherwise it assigns the whole input, including the
-  scope key itself. It returns `false` for empty scoped data. `getData()` returns the raw input keys before mapping, and
-  `isEmpty()` reflects loaded raw data only, not values assigned with `setValue()`.
-- Unknown string keys throw `InvalidArgumentException` instead of being ignored; integer keys are skipped.
-- `setValues()` `$except` and `toArray()` `$exceptProperties` take camelCase property names, not input keys.
-  Snake_case input keys and `MapFrom` keys both resolve to the property, and the property name stays accepted.
-- A single-property assignment applies `Trim`, then `DefaultValue` (for `null` or `''`), then `Cast`, then the type cast
-  for the declared type. `int` and `float` cast only numeric values, so a non-numeric string for an `int` property
-  raises a `TypeError`. Union types with more than one non-null type are not cast.
-- `bool` uses a PHP `(bool)` cast, so the string `'false'` becomes `true`. Tests assert only the resulting type; report
-  this behavior instead of changing it.
-- `Timestamp` properties receive `time()` when their value is `null` or `0` after `setValue()`, or after a
-  `setValues()` call that assigns at least one property.
-- `toArray()` returns nested models as objects, not arrays; `$snakeCase` converts only top-level keys.
-- Reading, writing or checking a path through a nested model that is `null` throws, or returns `false` from `has()`.
-  `getNames()` lists such a property as a leaf.
-- A clone isolates its collector state, but nested model objects stay shared unless the model's `__clone()` copies
-  them. Overwriting an initialized readonly property throws `InvalidArgumentException`.
+- A missing key, `null` and an empty string mean no value. No value uses the default, or `null`, or is the error
+  `This value is required.`. An explicit `null` or empty string on a nullable property with a default gives `null`.
+- Keys that the class does not have are errors. The key of a property that input cannot set, such as a computed one, is
+  ignored.
+- A class whose constructor takes one parameter of type `string`, `int`, `float`, `bool` or `mixed` is a value object
+  and its input is that value. Any other class is a nested object and its input is an array.
+- A class with a parameter without a type, an interface and an abstract class accept only objects, so a request cannot
+  configure a framework class such as an uploaded file.
+- A type that cannot be converted, such as a union or a variadic parameter, throws a `LogicException` that names it.
+- Exceptions other than the ones listed above and `ValueError` are not caught: a failed service is not a field error.
+- `field()` never gives the value of a `#[SensitiveParameter]` back.
+- `field()` of a list of single values has the errors of its items, because one control shows the list. For a list of
+  objects, read the fields of each item.
+- `step` of a field is `any` for a `float`, `1` for a time with seconds and `null` otherwise, also for an `int`.
+- `submit()` returns the same form when the request has no input for its name.
+- Item keys of a list only identify the errors. The object receives a list without them.
 
 ## Verify the result
 
-Execute focused examples against the inspected package and its actual dependencies. Assert normal, boundary and negative
-cases with explicit failures; do not rely on disabled PHP assertions. Preserve supported PHP versions and report missing
-runtime/tooling rather than changing constraints to manufacture a pass. Report what was executed separately from what was
-only written. Do not install dependencies or modify unrelated files without an authorized task.
+Execute focused examples against the installed package: valid input, one error for each field, and a nested or list
+error with its path. Report what was executed separately from what was only written. Encode field values when you write
+markup by hand. Do not install dependencies or modify unrelated files without an authorized task.

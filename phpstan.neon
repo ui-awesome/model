@@ -4,10 +4,12 @@ includes:
 parameters:
     level: max
 
-    phpVersion: 80300
+    phpVersion: 80400
 
     paths:
+        - benchmarks
         - src
+        - tally.php
         - tests
 
     tmpDir: %currentWorkingDirectory%/runtime

@@ -17,8 +17,8 @@ permissions:
 
 jobs:
   phpunit:
-    uses: php-forge/actions/.github/workflows/phpunit.yml@4aaec87a6fdc921e51a554912ceb07dacf18916f # v3.0.2
+    uses: yii2-framework/actions/.github/workflows/phpunit.yml@b502ea58339eaa47fa9a6a5245b233e70a4cde24 # v2.0.11
+    with:
+      php-version: "[8.4, 8.5, 8.6]"
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
-    with:
-      php-version: '["8.3","8.4","8.5"]'
