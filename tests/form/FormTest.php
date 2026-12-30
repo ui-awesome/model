@@ -7,10 +7,11 @@ namespace uiawesome\model\tests\form;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use LogicException;
-use PHPUnit\Framework\Attributes\TestWith;
+use PHPUnit\Framework\Attributes\{DataProviderExternal, TestWith};
 use PHPUnit\Framework\TestCase;
 use uiawesome\model\attribute\Range;
 use uiawesome\model\exception\Message;
+use uiawesome\model\tests\provider\FormProvider;
 use uiawesome\model\form\{Field, Form, FormFactory, InputType};
 use uiawesome\model\{Mapper, Reason};
 use uiawesome\model\tests\support\{
@@ -625,11 +626,7 @@ final class FormTest extends TestCase
         );
     }
 
-    #[TestWith([''])]
-    #[TestWith(['.'])]
-    #[TestWith(['email.value'])]
-    #[TestWith(['lines'])]
-    #[TestWith(['vat-number'])]
+    #[DataProviderExternal(FormProvider::class, 'unknownFields')]
     public function testThrowInvalidArgumentExceptionForUnknownField(string $path): void
     {
         $this->expectException(InvalidArgumentException::class);
